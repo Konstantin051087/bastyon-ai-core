@@ -216,63 +216,58 @@ app.post('/publish-post', async (req, res) => {
   try {
     const { share, encryptionKey, encryptedWif, address } = req.body;
 
-    // === Валидация входных данных ===
+    // === Диагностика ===
+    console.log('[PUBLISH] Request received:');
+    console.log('  - share.c:', (share?.c || '').substring(0, 30));
+    console.log('  - encryptionKey length:', encryptionKey?.length || 0);
+    console.log('  - encryptedWif length:', encryptedWif?.length || 0);
+    console.log('  - address:', address);
+    
     if (!share) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Missing share data' 
-      });
+      return res.status(400).json({ success: false, error: 'Missing share data' });
     }
     if (!encryptionKey) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Missing encryptionKey' 
-      });
+      return res.status(400).json({ success: false, error: 'Missing encryptionKey' });
     }
     if (!encryptedWif) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Missing encryptedWif (stateless mode requires it in every request)' 
-      });
+      return res.status(400).json({ success: false, error: 'Missing encryptedWif' });
     }
     if (!address) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Missing address' 
-      });
+      return res.status(400).json({ success: false, error: 'Missing address' });
     }
     if (!address.startsWith('P')) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Invalid Bastyon address (must start with P)' 
-      });
+      return res.status(400).json({ success: false, error: 'Invalid address (must start with P)' });
     }
 
-    // === Расшифровка WIF (только в памяти, сразу после использования обнуляется) ===
     let wif = null;
     let keyPair = null;
     try {
       wif = aesDecrypt(encryptedWif, encryptionKey);
+      
+      // Диагностика: показываем первые 3 символа расшифрованного WIF
+      console.log('[PUBLISH] Decrypted WIF starts with:', wif?.substring(0, 3));
+      console.log('[PUBLISH] Decrypted WIF length:', wif?.length);
+      
+      // Проверяем, что WIF валиден
+      if (!wif.startsWith('5') && !wif.startsWith('K') && !wif.startsWith('L')) {
+        console.error('[PUBLISH] Invalid WIF prefix:', wif?.substring(0, 10));
+        return res.status(403).json({ 
+          success: false, 
+          error: 'Decrypted WIF is invalid (does not start with 5, K, or L). Check encryptionKey in plugin settings.' 
+        });
+      }
+      
       keyPair = bitcoin.ECPair.fromWIF(wif, BASTYON_NETWORK);
-      
-      // Проверяем, что адрес соответствует WIF
-      const derivedAddress = bitcoin.payments.p2pkh({ 
-        pubkey: keyPair.publicKey, 
-        network: BASTYON_NETWORK 
-      }).address;
-      
-      console.log('[PUBLISH] WIF decrypted. Derived:', derivedAddress, 'Expected:', address);
     } catch (e) {
+      console.error('[PUBLISH] WIF decrypt/parse error:', e.message);
       return res.status(403).json({ 
         success: false, 
-        error: 'Failed to decrypt WIF or invalid key: ' + e.message 
+        error: 'Failed to decrypt/parse WIF: ' + e.message 
       });
     } finally {
-      // Немедленно обнуляем WIF из памяти
       wif = null;
     }
 
-    // === Сборка и отправка транзакции ===
     console.log('[PUBLISH] Building transaction for address:', address);
     const hex = await buildSignedTransaction(share, keyPair, address);
     const optstype = getOptype(share);
@@ -285,11 +280,7 @@ app.post('/publish-post', async (req, res) => {
     res.json({ success: true, txid, address });
   } catch (e) {
     console.error('[PUBLISH] ERROR:', e.message, e.code);
-    res.status(500).json({
-      success: false,
-      error: e.message,
-      code: e.code || null
-    });
+    res.status(500).json({ success: false, error: e.message, code: e.code || null });
   }
 });
 
