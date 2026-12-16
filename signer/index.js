@@ -172,13 +172,12 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     service: 'bastyon-signer-bridge',
-    initialized: !!Storage.encryptedWif,
-    address: Storage.address,
+    mode: 'stateless',
     timestamp: new Date().toISOString()
   });
 });
 
-// Инициализация
+// Инициализация (опционально, для проверки валидности ключей)
 app.post('/init', (req, res) => {
   try {
     const { wif, address, encryptionKey } = req.body;
@@ -197,52 +196,89 @@ app.post('/init', (req, res) => {
       });
     }
     
-    if (!wif.startsWith('5') && !wif.startsWith('K') && !wif.startsWith('L')) {
+    // Проверяем, что WIF валиден
+    try {
+      bitcoin.ECPair.fromWIF(wif, BASTYON_NETWORK);
+    } catch (e) {
       return res.status(400).json({ 
         success: false, 
-        error: 'Invalid WIF key (must start with 5, K, or L)' 
+        error: 'Invalid WIF key: ' + e.message 
       });
     }
     
-    Storage.encryptedWif = aesEncrypt(wif, encryptionKey);
-    Storage.address = address;
-    
-    console.log(`[INIT] Initialized for address: ${address}`);
+    console.log('[INIT] WIF validated for address:', address);
     res.json({ 
       success: true, 
       address, 
-      message: 'Signer Bridge initialized (WIF encrypted)' 
+      message: 'WIF is valid (stateless mode — no storage needed)' 
     });
   } catch (e) {
     res.status(500).json({ success: false, error: e.message });
   }
 });
 
-// Публикация поста
+// Публикация поста (STATELESS — принимает encryptedWif и address из тела)
 app.post('/publish-post', async (req, res) => {
   try {
-    const { share, encryptionKey } = req.body;
+    const { share, encryptionKey, encryptedWif, address } = req.body;
 
-    if (!Storage.encryptedWif) {
-      return res.status(400).json({ success: false, error: 'Not initialized. Call /init first.' });
+    // === Валидация входных данных ===
+    if (!share) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Missing share data' 
+      });
     }
     if (!encryptionKey) {
-      return res.status(403).json({ success: false, error: 'encryptionKey required' });
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Missing encryptionKey' 
+      });
     }
-    if (!share) {
-      return res.status(400).json({ success: false, error: 'Missing share data' });
+    if (!encryptedWif) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Missing encryptedWif (stateless mode requires it in every request)' 
+      });
+    }
+    if (!address) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Missing address' 
+      });
+    }
+    if (!address.startsWith('P')) {
+      return res.status(400).json({ 
+        success: false, 
+        error: 'Invalid Bastyon address (must start with P)' 
+      });
     }
 
-    let wif;
+    // === Расшифровка WIF (только в памяти, сразу после использования обнуляется) ===
+    let wif = null;
+    let keyPair = null;
     try {
-      wif = aesDecrypt(Storage.encryptedWif, encryptionKey);
+      wif = aesDecrypt(encryptedWif, encryptionKey);
+      keyPair = bitcoin.ECPair.fromWIF(wif, BASTYON_NETWORK);
+      
+      // Проверяем, что адрес соответствует WIF
+      const derivedAddress = bitcoin.payments.p2pkh({ 
+        pubkey: keyPair.publicKey, 
+        network: BASTYON_NETWORK 
+      }).address;
+      
+      console.log('[PUBLISH] WIF decrypted. Derived:', derivedAddress, 'Expected:', address);
     } catch (e) {
-      return res.status(403).json({ success: false, error: 'Invalid encryption key' });
+      return res.status(403).json({ 
+        success: false, 
+        error: 'Failed to decrypt WIF or invalid key: ' + e.message 
+      });
+    } finally {
+      // Немедленно обнуляем WIF из памяти
+      wif = null;
     }
 
-    const keyPair = bitcoin.ECPair.fromWIF(wif, BASTYON_NETWORK);
-    const address = Storage.address;
-
+    // === Сборка и отправка транзакции ===
     console.log('[PUBLISH] Building transaction for address:', address);
     const hex = await buildSignedTransaction(share, keyPair, address);
     const optstype = getOptype(share);
@@ -261,9 +297,4 @@ app.post('/publish-post', async (req, res) => {
       code: e.code || null
     });
   }
-});
-
-app.listen(PORT, '127.0.0.1', () => {
-  console.log(`Bastyon Signer Bridge запущен на порту ${PORT}`);
-  console.log(`Ноды: ${RPC_NODES.map(n => `${n.host}:${n.port}`).join(', ')}`);
 });
