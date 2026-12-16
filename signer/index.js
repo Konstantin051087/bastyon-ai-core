@@ -292,3 +292,8 @@ app.post('/publish-post', async (req, res) => {
     });
   }
 });
+
+app.listen(PORT, '127.0.0.1', () => {
+  console.log(`Bastyon Signer Bridge запущен на http://127.0.0.1:${PORT} (stateless)`);
+  console.log(`Ноды: ${RPC_NODES.map(n => `${n.host}:${n.port}`).join(', ')}`);
+});
