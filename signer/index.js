@@ -133,8 +133,20 @@ async function buildSignedTransaction(share, keyPair, address) {
   const optype = getOptype(share);
   const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
-  const unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
-  if (!unspents || !unspents.length) throw new Error('No UTXO found — нужен баланс PKOIN на адресе');
+  let unspents;
+  try {
+    // Вариант 1: стандартный для Pocketcoin RPC (адрес строкой)
+    unspents = await rpcCall('txunspent', [address, 1, 9999999]);
+  } catch (e1) {
+    try {
+      // Вариант 2: только массив адресов без minconf/maxconf
+      unspents = await rpcCall('txunspent', [[address]]);
+    } catch (e2) {
+      // Вариант 3: альтернативный метод Pocketcoin
+      unspents = await rpcCall('getaddressutxos', [{ addresses: [address] }]);
+    }
+  }
+
 
   const target = PC_TX_FEE_SAT;
   const sorted = [...unspents].sort((a, b) => {
