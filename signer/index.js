@@ -30,12 +30,6 @@ const RPC_TIMEOUT = 45000;
 const PC_TX_FEE = 1 / 100000000;
 const AMOUNT_C = 100000000;
 
-// === ХРАНИЛИЩЕ ===
-const Storage = {
-  encryptedWif: null,
-  address: null
-};
-
 // === AES ШИФРОВАНИЕ ===
 const AES_IV = Buffer.from([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
 
