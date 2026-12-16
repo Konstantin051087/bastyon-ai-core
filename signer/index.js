@@ -332,7 +332,7 @@ app.post('/publish-post', async (req, res) => {
       console.error('[PUBLISH] WIF decrypt/parse error:', e.message);
       return res.status(403).json({
         success: false,
-        error: `Failed to decrypt/parse WIF (len=${wif?.length}, prefix=${wif?.substring(0, 2)}): ${e.message}`
+        error: `Failed to decrypt/parse WIF (encKeyLen=${encryptionKey?.length}, encWifLen=${encryptedWif?.length}, encKeyStart=${encryptionKey?.substring(0, 4)}): ${e.message}`
       });
     } finally {
       wif = null;
