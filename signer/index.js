@@ -6,7 +6,7 @@ const bitcoin = require('bitcoinjs-lib');
 const app = express();
 app.use(express.json({ limit: '5mb' }));
 
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.SIGNER_PORT || 3000;
 
 // === СЕТЬ BASTYON ===
 const BASTYON_NETWORK = {
