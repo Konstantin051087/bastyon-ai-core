@@ -20,12 +20,14 @@ const BASTYON_NETWORK = {
 
 // === RPC НОДЫ ===
 const RPC_NODES = [
-  { host: '135.181.196.243', port: 38081 },
-  { host: '65.21.56.203', port: 38081 },
-  { host: '51.174.99.18', port: 38081 }
+  { host: '1.pocketnet.app', port: 8899, protocol: 'https' },
+  { host: '2.pocketnet.app', port: 8899, protocol: 'https' },
+  { host: '3.pocketnet.app', port: 8899, protocol: 'https' },
+  { host: '135.181.196.243', port: 38081, protocol: 'http' },
+  { host: '65.21.56.203', port: 38081, protocol: 'http' }
 ];
-const RPC_PATH = '/public/';
-const RPC_TIMEOUT = 45000;
+const RPC_PATH = '/rpc/public/'; // Для официальных нод *.pocketnet.app путь /rpc/public/, для прямых IP /public/
+const RPC_TIMEOUT = 15000;
 
 const PC_TX_FEE = 1 / 100000000;
 const AMOUNT_C = 100000000;
