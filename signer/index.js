@@ -13,6 +13,7 @@ const BASTYON_NETWORK = {
   messagePrefix: '\x18Pocketcoin Signed Message:\n',
   bech32: 'pc',
   bip32: { public: 0x0488b21e, private: 0x0488ade4 },
+  pubKeyHash: 0x3c,
   pubKeyHash: 0x37, // 55 — адреса начинаются с 'P'
   scriptHash: 0x55,
   wif: 0x9e
@@ -66,7 +67,7 @@ async function rpcCall(method, params = []) {
         params
       }, {
         timeout: RPC_TIMEOUT,
-        validateStatus: () => true,
+        validateStatus: () => true, // Не бросать ошибку до чтения тела ответа
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': 'Mozilla/5.0 (Bastyon-Signer-Bridge)'
@@ -75,6 +76,7 @@ async function rpcCall(method, params = []) {
 
       const body = res.data;
 
+      // Если нода вернула ошибку (в теле JSON или HTTP >= 400)
       if (res.status >= 400 || (body && body.error)) {
         const rawMsg = body?.error?.message || (typeof body?.error === 'string' ? body.error : JSON.stringify(body));
         const err = new Error(`RPC [${method}] HTTP ${res.status}: ${rawMsg}`);
@@ -82,6 +84,7 @@ async function rpcCall(method, params = []) {
         throw err;
       }
 
+      // Прокси *.pocketnet.app возвращает { result: "success", data: ... }
       if (body && body.result === 'success' && body.data !== undefined) {
         return body.data;
       }
@@ -90,11 +93,13 @@ async function rpcCall(method, params = []) {
     } catch (e) {
       lastErr = e;
       console.error(`[RPC] node ${node.host} error:`, e.message);
+      // Если это ошибка самого RPC-метода (не таймаут сети), сразу возвращаем её наверх
       if (e.message.startsWith('RPC [')) throw e;
     }
   }
   throw lastErr || new Error('All RPC nodes failed');
 }
+
 
 // === СЕРИАЛИЗАЦИЯ SHARE ===
 function serializeShare(share) {
@@ -129,16 +134,8 @@ async function buildSignedTransaction(share, keyPair, address) {
   const optype = getOptype(share);
   const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
-  let unspents;
-  try {
-    unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
-  } catch (e) {
-    throw new Error(`txunspent failed for address "${address}" (len=${address.length}): ${e.message}`);
-  }
-
-  if (!unspents || !unspents.length) {
-    throw new Error('No UTXO found — нужен баланс PKOIN на адресе');
-  }
+  const unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
+  if (!unspents || !unspents.length) throw new Error('No UTXO found — нужен баланс PKOIN на адресе');
 
   const target = PC_TX_FEE;
   const sorted = [...unspents].sort((a, b) => b.amount - a.amount);
@@ -149,12 +146,10 @@ async function buildSignedTransaction(share, keyPair, address) {
     total += u.amount;
     if (total >= target) break;
   }
-  if (total < target) {
-    throw new Error('Недостаточно PKOIN для комиссии');
-  }
+  if (total < target) throw new Error('Недостаточно PKOIN для комиссии');
 
   const txb = new bitcoin.TransactionBuilder(BASTYON_NETWORK);
-  inputs.forEach((u) => {
+  inputs.forEach((u, i) => {
     txb.addInput(u.txid, u.vout, null, Buffer.from(u.scriptPubKey, 'hex'));
   });
 
@@ -172,6 +167,13 @@ async function buildSignedTransaction(share, keyPair, address) {
   return tx.toHex();
 }
 
+  let unspents;
+  try {
+    unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
+  } catch (e) {
+    throw new Error(`txunspent failed for address "${address}" (len=${address.length}): ${e.message}`);
+  }
+
 // === ЭКСПОРТ SHARE ===
 function exportShare(share) {
   return {
@@ -181,14 +183,25 @@ function exportShare(share) {
     p: share.p || {},
     t: share.t || [],
     i: share.i || [],
-    s: share.s || { a: ['cm', 'r', 'i', 'u', 'p'], v: 'p', videos: [], image: 'a', f: '0', c: '' },
+    s: share.s || { a: ['cm','r','i','u','p'], v: 'p', videos: [], image: 'a', f: '0', c: '' },
     l: share.l || 'ru',
     txidEdit: share.txidEdit || '',
     txidRepost: share.txidRepost || ''
   };
 }
 
-// === ПАРСИНГ WIF ===
+// === ЭНДПОИНТЫ ===
+
+app.get('/health', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'bastyon-signer-bridge',
+    mode: 'stateless',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Вспомогательная функция для парсинга WIF с автоопределением версии сети
 function parseBastyonWif(wifString) {
   const cleanWif = wifString.trim();
   if (!cleanWif.startsWith('5') && !cleanWif.startsWith('K') && !cleanWif.startsWith('L')) {
@@ -209,29 +222,19 @@ function parseBastyonWif(wifString) {
   return bitcoin.ECPair.fromWIF(cleanWif, dynamicNetwork);
 }
 
-// === ЭНДПОИНТЫ ===
-app.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'bastyon-signer-bridge',
-    mode: 'stateless',
-    timestamp: new Date().toISOString()
-  });
-});
-
+// Инициализация (опционально, для проверки валидности ключей)
 app.post('/init', (req, res) => {
   try {
     const { wif, address, encryptionKey } = req.body;
-    const cleanAddress = (address || '').trim();
 
-    if (!wif || !cleanAddress || !encryptionKey) {
+    if (!wif || !address || !encryptionKey) {
       return res.status(400).json({
         success: false,
         error: 'Missing wif, address, or encryptionKey'
       });
     }
 
-    if (!cleanAddress.startsWith('P')) {
+    if (!address.startsWith('P')) {
       return res.status(400).json({
         success: false,
         error: 'Invalid Bastyon address (must start with P)'
@@ -247,10 +250,10 @@ app.post('/init', (req, res) => {
       });
     }
 
-    console.log('[INIT] WIF validated for address:', cleanAddress);
+    console.log('[INIT] WIF validated for address:', address);
     res.json({
       success: true,
-      address: cleanAddress,
+      address,
       message: 'WIF is valid (stateless mode — no storage needed)'
     });
   } catch (e) {
@@ -258,16 +261,18 @@ app.post('/init', (req, res) => {
   }
 });
 
+// Публикация поста (STATELESS — принимает encryptedWif и address из тела)
 app.post('/publish-post', async (req, res) => {
   try {
     const { share, encryptionKey, encryptedWif, address } = req.body;
-    const cleanAddress = (address || '').trim();
 
+    
+    const cleanAddress = (address || '').trim();
     console.log('[PUBLISH] Request received:');
     console.log('  - share.c:', (share?.c || '').substring(0, 30));
     console.log('  - encryptionKey length:', encryptionKey?.length || 0);
     console.log('  - encryptedWif length:', encryptedWif?.length || 0);
-    console.log('  - address:', cleanAddress);
+    console.log('  - address:', address);
 
     if (!share) {
       return res.status(400).json({ success: false, error: 'Missing share data' });
@@ -278,10 +283,10 @@ app.post('/publish-post', async (req, res) => {
     if (!encryptedWif) {
       return res.status(400).json({ success: false, error: 'Missing encryptedWif' });
     }
-    if (!cleanAddress) {
+    if (!address) {
       return res.status(400).json({ success: false, error: 'Missing address' });
     }
-    if (!cleanAddress.startsWith('P')) {
+    if (!address.startsWith('P')) {
       return res.status(400).json({ success: false, error: 'Invalid address (must start with P)' });
     }
 
@@ -301,8 +306,8 @@ app.post('/publish-post', async (req, res) => {
       wif = null;
     }
 
-    console.log('[PUBLISH] Building transaction for address:', cleanAddress);
-    const hex = await buildSignedTransaction(share, keyPair, cleanAddress);
+    console.log('[PUBLISH] Building transaction for address:', address);
+    const hex = await buildSignedTransaction(share, keyPair, address);
     const optstype = getOptype(share);
     const exported = exportShare(share);
 
@@ -310,9 +315,47 @@ app.post('/publish-post', async (req, res) => {
     const txid = await rpcCall('sendrawtransactionwithmessage', [hex, exported, optstype]);
 
     console.log('[PUBLISH] OK txid:', txid);
-    res.json({ success: true, txid, address: cleanAddress });
+    res.json({ success: true, txid, address });
   } catch (e) {
     console.error('[PUBLISH] ERROR:', e.message, e.code);
     res.status(500).json({ success: false, error: e.message, code: e.code || null });
   }
+});
+
+app.get('/test-rpc', async (req, res) => {
+  const targets = [
+    'https://' + '1.pocketnet.app:8899/rpc/',
+    'https://' + '2.pocketnet.app:8899/rpc/',
+    'https://' + '3.pocketnet.app:8899/rpc/',
+    'https://' + 'https://bastyon.com',
+    'http://' + '135.181.196.243:38081/public/',
+    'http://' + '65.21.56.203:38081/public/'
+  ];
+
+  const results = [];
+  for (const url of targets) {
+    const start = Date.now();
+    try {
+      const r = await axios.post(url, { jsonrpc: '2.0', id: 1, method: 'getnodeinfo', params: [] }, {
+        timeout: 5000,
+        headers: { 'Content-Type': 'application/json' }
+      });
+      results.push({ url, status: r.status, timeMs: Date.now() - start, ok: true, data: r.data });
+    } catch (e) {
+      results.push({
+        url,
+        timeMs: Date.now() - start,
+        ok: false,
+        code: e.code || null,
+        status: e.response?.status || null,
+        error: e.message
+      });
+    }
+  }
+  res.json({ results });
+});
+
+app.listen(PORT, '127.0.0.1', () => {
+  console.log(`Bastyon Signer Bridge запущен на http://127.0.0.1:${PORT} (stateless)`);
+  console.log(`Ноды: ${RPC_NODES.map(n => `${n.host}:${n.port}`).join(', ')}`);
 });
