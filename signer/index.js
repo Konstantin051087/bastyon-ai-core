@@ -304,12 +304,12 @@ app.post('/publish-post', async (req, res) => {
 
 app.get('/test-rpc', async (req, res) => {
   const targets = [
-    'https://pocketnet.app',
-    'https://pocketnet.app',
-    'https://pocketnet.app',
-    'https://bastyon.com',
-    'http://135.181.196',
-    'http://65.21.56'
+    'https://' + '1.pocketnet.app:8899/rpc/',
+    'https://' + '2.pocketnet.app:8899/rpc/',
+    'https://' + '3.pocketnet.app:8899/rpc/',
+    'https://' + 'https://bastyon.com',
+    'http://' + '135.181.196.243:38081/public/',
+    'http://' + '65.21.56.203:38081/public/'
   ];
 
   const results = [];
