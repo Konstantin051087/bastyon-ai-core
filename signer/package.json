@@ -1,8 +1,13 @@
 {
   "name": "bastyon-signer-bridge",
   "version": "1.0.0",
-  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "axios": "^1.7.0",
+    "bitcoinjs-lib": "5.2.0"
   }
 }
