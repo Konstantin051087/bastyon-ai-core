@@ -192,24 +192,40 @@ app.post('/init', (req, res) => {
     
     // Проверяем, что WIF валиден
     try {
-      bitcoin.ECPair.fromWIF(wif, BASTYON_NETWORK);
+      wif = aesDecrypt(encryptedWif, encryptionKey).trim();
+
+      if (!wif.startsWith('5') && !wif.startsWith('K') && !wif.startsWith('L')) {
+        return res.status(403).json({
+          success: false,
+          error: `Decrypted WIF is invalid (starts with "${wif.substring(0, 3)}"). Check encryptionKey.`
+        });
+      }
+
+      // Автоматически определяем первый байт (network version) из Base58 WIF
+      const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+      let num = 0n;
+      for (const char of wif) {
+        const idx = ALPHABET.indexOf(char);
+        if (idx === -1) throw new Error('Invalid Base58 character in WIF');
+        num = num * 58n + BigInt(idx);
+      }
+      const hex = num.toString(16).padStart(74, '0'); // 37 байт (1 версия + 32 ключ + 4 чексумма) или 38 байт
+      const firstByte = parseInt(hex.slice(0, 2), 16);
+
+      // Подставляем реальный байт версии из вашего ключа
+      const dynamicNetwork = { ...BASTYON_NETWORK, wif: firstByte };
+      keyPair = bitcoin.ECPair.fromWIF(wif, dynamicNetwork);
+
     } catch (e) {
-      return res.status(400).json({ 
-        success: false, 
-        error: 'Invalid WIF key: ' + e.message 
+      console.error('[PUBLISH] WIF decrypt/parse error:', e.message);
+      return res.status(403).json({
+        success: false,
+        error: `Failed to decrypt/parse WIF (len=${wif?.length}, prefix=${wif?.substring(0, 2)}): ${e.message}`
       });
+    } finally {
+      wif = null;
     }
-    
-    console.log('[INIT] WIF validated for address:', address);
-    res.json({ 
-      success: true, 
-      address, 
-      message: 'WIF is valid (stateless mode — no storage needed)' 
-    });
-  } catch (e) {
-    res.status(500).json({ success: false, error: e.message });
-  }
-});
+
 
 // Публикация поста (STATELESS — принимает encryptedWif и address из тела)
 app.post('/publish-post', async (req, res) => {
