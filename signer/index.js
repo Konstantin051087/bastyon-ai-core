@@ -60,7 +60,7 @@ async function rpcCall(method, params = []) {
   for (const node of RPC_NODES) {
     try {
       const protocol = node.protocol || 'http';
-      const path = node.host.includes('pocketnet.app') ? '/rpc/public/' : '/public/';
+      const path = node.host.includes('pocketnet.app') ? '/rpc/' : '/public/';
       const url = `${protocol}://${node.host}:${node.port}${path}`;
 
       console.log(`[RPC] Trying ${url} (${method})...`);
