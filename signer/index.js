@@ -33,10 +33,7 @@ const AMOUNT_C = 100000000;
 const AES_IV = Buffer.from([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]);
 
 function deriveAesKey(key) {
-  if (typeof key === 'string' && /^[0-9a-fA-F]+$/.test(key)) {
-    if (key.length === 64) return Buffer.from(key, 'hex');
-    if (key.length === 128) return Buffer.from(key.slice(0, 64), 'hex');
-  }
+  if (key && key.length >= 128) return Buffer.from(key, 'hex');
   return crypto.pbkdf2Sync(key || '', 'helper', 1, 32, 'sha512');
 }
 
