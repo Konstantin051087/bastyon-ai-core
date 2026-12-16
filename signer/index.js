@@ -66,6 +66,7 @@ async function rpcCall(method, params = []) {
         params
       }, {
         timeout: RPC_TIMEOUT,
+        validateStatus: () => true, // Не бросать ошибку до чтения тела ответа
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': 'Mozilla/5.0 (Bastyon-Signer-Bridge)'
@@ -74,10 +75,11 @@ async function rpcCall(method, params = []) {
 
       const body = res.data;
 
-      // Обработка ошибок блокчейна / прокси
-      if (body && body.error) {
-        const err = new Error(body.error.message || JSON.stringify(body.error));
-        err.code = body.error.code;
+      // Если нода вернула ошибку (в теле JSON или HTTP >= 400)
+      if (res.status >= 400 || (body && body.error)) {
+        const rawMsg = body?.error?.message || (typeof body?.error === 'string' ? body.error : JSON.stringify(body));
+        const err = new Error(`RPC [${method}] HTTP ${res.status}: ${rawMsg}`);
+        err.code = body?.error?.code || res.status;
         throw err;
       }
 
@@ -86,16 +88,17 @@ async function rpcCall(method, params = []) {
         return body.data;
       }
 
-      // Стандартный JSON-RPC формат { result: ... }
       return body ? body.result : null;
     } catch (e) {
       lastErr = e;
       console.error(`[RPC] node ${node.host} error:`, e.message);
-      if (e.code && typeof e.code === 'number') throw e;
+      // Если это ошибка самого RPC-метода (не таймаут сети), сразу возвращаем её наверх
+      if (e.message.startsWith('RPC [')) throw e;
     }
   }
   throw lastErr || new Error('All RPC nodes failed');
 }
+
 
 // === СЕРИАЛИЗАЦИЯ SHARE ===
 function serializeShare(share) {
