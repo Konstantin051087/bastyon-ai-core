@@ -13,7 +13,6 @@ const BASTYON_NETWORK = {
   messagePrefix: '\x18Pocketcoin Signed Message:\n',
   bech32: 'pc',
   bip32: { public: 0x0488b21e, private: 0x0488ade4 },
-  pubKeyHash: 0x3c,
   pubKeyHash: 0x37, // 55 — адреса начинаются с 'P'
   scriptHash: 0x55,
   wif: 0x9e
