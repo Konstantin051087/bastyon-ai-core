@@ -6,10 +6,9 @@ const bitcoin = require('bitcoinjs-lib');
 const app = express();
 app.use(express.json({ limit: '5mb' }));
 
-// Render передаёт порт через переменную окружения
 const PORT = process.env.PORT || 3000;
 
-// === СЕТЬ BASTYON (Pocketcoin mainnet) ===
+// === СЕТЬ BASTYON ===
 const BASTYON_NETWORK = {
   messagePrefix: '\x18Pocketcoin Signed Message:\n',
   bech32: 'pc',
@@ -31,7 +30,7 @@ const RPC_TIMEOUT = 45000;
 const PC_TX_FEE = 1 / 100000000;
 const AMOUNT_C = 100000000;
 
-// === ХРАНИЛИЩЕ (в памяти) ===
+// === ХРАНИЛИЩЕ ===
 const Storage = {
   encryptedWif: null,
   address: null
@@ -264,7 +263,6 @@ app.post('/publish-post', async (req, res) => {
   }
 });
 
-// Слушаем на всех интерфейсах (важно для Render)
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Bastyon Signer Bridge запущен на порту ${PORT}`);
   console.log(`Ноды: ${RPC_NODES.map(n => `${n.host}:${n.port}`).join(', ')}`);
