@@ -302,6 +302,39 @@ app.post('/publish-post', async (req, res) => {
   }
 });
 
+app.get('/test-rpc', async (req, res) => {
+  const targets = [
+    'https://pocketnet.app',
+    'https://pocketnet.app',
+    'https://pocketnet.app',
+    'https://bastyon.com',
+    'http://135.181.196',
+    'http://65.21.56'
+  ];
+
+  const results = [];
+  for (const url of targets) {
+    const start = Date.now();
+    try {
+      const r = await axios.post(url, { jsonrpc: '2.0', id: 1, method: 'getnodeinfo', params: [] }, {
+        timeout: 5000,
+        headers: { 'Content-Type': 'application/json' }
+      });
+      results.push({ url, status: r.status, timeMs: Date.now() - start, ok: true, data: r.data });
+    } catch (e) {
+      results.push({
+        url,
+        timeMs: Date.now() - start,
+        ok: false,
+        code: e.code || null,
+        status: e.response?.status || null,
+        error: e.message
+      });
+    }
+  }
+  res.json({ results });
+});
+
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`Bastyon Signer Bridge запущен на http://127.0.0.1:${PORT} (stateless)`);
   console.log(`Ноды: ${RPC_NODES.map(n => `${n.host}:${n.port}`).join(', ')}`);
