@@ -13,7 +13,7 @@ const BASTYON_NETWORK = {
   messagePrefix: '\x18Pocketcoin Signed Message:\n',
   bech32: 'pc',
   bip32: { public: 0x0488b21e, private: 0x0488ade4 },
-  pubKeyHash: 0x3c,
+  pubKeyHash: 0x37, // 55 — адреса начинаются с 'P'
   scriptHash: 0x55,
   wif: 0x9e
 };
@@ -166,6 +166,13 @@ async function buildSignedTransaction(share, keyPair, address) {
   return tx.toHex();
 }
 
+  let unspents;
+  try {
+    unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
+  } catch (e) {
+    throw new Error(`txunspent failed for address "${address}" (len=${address.length}): ${e.message}`);
+  }
+
 // === ЭКСПОРТ SHARE ===
 function exportShare(share) {
   return {
@@ -257,7 +264,8 @@ app.post('/init', (req, res) => {
 app.post('/publish-post', async (req, res) => {
   try {
     const { share, encryptionKey, encryptedWif, address } = req.body;
-
+    
+    const cleanAddress = (address || '').trim();
     console.log('[PUBLISH] Request received:');
     console.log('  - share.c:', (share?.c || '').substring(0, 30));
     console.log('  - encryptionKey length:', encryptionKey?.length || 0);
