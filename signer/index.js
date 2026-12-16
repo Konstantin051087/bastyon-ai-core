@@ -20,13 +20,10 @@ const BASTYON_NETWORK = {
 
 // === RPC НОДЫ ===
 const RPC_NODES = [
-  { host: '1.pocketnet.app', port: 8899, protocol: 'https' },
-  { host: '2.pocketnet.app', port: 8899, protocol: 'https' },
-  { host: '3.pocketnet.app', port: 8899, protocol: 'https' },
-  { host: '135.181.196.243', port: 38081, protocol: 'http' },
-  { host: '65.21.56.203', port: 38081, protocol: 'http' }
+  { host: '2.pocketnet.app', port: 8899, protocol: 'https', path: '/rpc/' },
+  { host: '1.pocketnet.app', port: 8899, protocol: 'https', path: '/rpc/' },
+  { host: '3.pocketnet.app', port: 8899, protocol: 'https', path: '/rpc/' }
 ];
-const RPC_PATH = '/rpc/public/'; // Для официальных нод *.pocketnet.app путь /rpc/public/, для прямых IP /public/
 const RPC_TIMEOUT = 15000;
 
 const PC_TX_FEE = 1 / 100000000;
@@ -59,13 +56,14 @@ async function rpcCall(method, params = []) {
   let lastErr = null;
   for (const node of RPC_NODES) {
     try {
-      const protocol = node.protocol || 'http';
-      const path = node.host.includes('pocketnet.app') ? '/rpc/' : '/public/';
-      const url = `${protocol}://${node.host}:${node.port}${path}`;
+      const url = `${node.protocol}://${node.host}:${node.port}${node.path}`;
+      console.log(`[RPC] Calling ${url} -> ${method}`);
 
-      console.log(`[RPC] Trying ${url} (${method})...`);
       const res = await axios.post(url, {
-        jsonrpc: '2.0', id: Date.now(), method, params
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method,
+        params
       }, {
         timeout: RPC_TIMEOUT,
         headers: {
@@ -74,17 +72,26 @@ async function rpcCall(method, params = []) {
         }
       });
 
-      const data = res.data;
-      if (data && data.error) {
-        const err = new Error(data.error.message || JSON.stringify(data.error));
-        err.code = data.error.code;
+      const body = res.data;
+
+      // Обработка ошибок блокчейна / прокси
+      if (body && body.error) {
+        const err = new Error(body.error.message || JSON.stringify(body.error));
+        err.code = body.error.code;
         throw err;
       }
-      return data ? data.result : null;
+
+      // Прокси *.pocketnet.app возвращает { result: "success", data: ... }
+      if (body && body.result === 'success' && body.data !== undefined) {
+        return body.data;
+      }
+
+      // Стандартный JSON-RPC формат { result: ... }
+      return body ? body.result : null;
     } catch (e) {
       lastErr = e;
       console.error(`[RPC] node ${node.host} error:`, e.message);
-      if (e.code && typeof e.code === 'number') throw e; // Пробрасываем только ошибки блокчейна, а не сетевые таймауты
+      if (e.code && typeof e.code === 'number') throw e;
     }
   }
   throw lastErr || new Error('All RPC nodes failed');
