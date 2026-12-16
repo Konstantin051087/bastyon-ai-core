@@ -59,10 +59,20 @@ async function rpcCall(method, params = []) {
   let lastErr = null;
   for (const node of RPC_NODES) {
     try {
-      const url = `http://${node.host}:${node.port}${RPC_PATH}`;
+      const protocol = node.protocol || 'http';
+      const path = node.host.includes('pocketnet.app') ? '/rpc/public/' : '/public/';
+      const url = `${protocol}://${node.host}:${node.port}${path}`;
+
+      console.log(`[RPC] Trying ${url} (${method})...`);
       const res = await axios.post(url, {
         jsonrpc: '2.0', id: Date.now(), method, params
-      }, { timeout: RPC_TIMEOUT, headers: { 'Content-Type': 'application/json' } });
+      }, {
+        timeout: RPC_TIMEOUT,
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'Mozilla/5.0 (Bastyon-Signer-Bridge)'
+        }
+      });
 
       const data = res.data;
       if (data && data.error) {
@@ -74,7 +84,7 @@ async function rpcCall(method, params = []) {
     } catch (e) {
       lastErr = e;
       console.error(`[RPC] node ${node.host} error:`, e.message);
-      if (e.code) throw e;
+      if (e.code && typeof e.code === 'number') throw e; // Пробрасываем только ошибки блокчейна, а не сетевые таймауты
     }
   }
   throw lastErr || new Error('All RPC nodes failed');
