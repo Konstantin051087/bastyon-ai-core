@@ -265,7 +265,7 @@ function parseBastyonWif(wifString) {
   const firstByte = parseInt(hex.slice(0, 2), 16);
 
   BASTYON_NETWORK.wif = firstByte;
-  return bitcoin.ECPair.fromWIF(cleanWif, dynamicNetwork);
+  return bitcoin.ECPair.fromWIF(cleanWif, BASTYON_NETWORK);
 }
 
 function validateAddress(address) {
