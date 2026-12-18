@@ -215,17 +215,17 @@ async function buildSignedTransaction(share, keyPair, address) {
     txb.addOutput(address, change);
   }
 
-  // === ПАТЧ ДЛЯ BASTYON (nTime после nVersion) ===
+  // === ПАТЧ ДЛЯ BASTYON (nTime после nVersion в сериализации И в подписи) ===
   const txTime = Math.floor(Date.now() / 1000);
   const TxProto = bitcoin.Transaction.prototype;
   const origToBuffer = TxProto.__toBuffer;
+  const origHashForSignature = TxProto.hashForSignature;
 
   TxProto.__toBuffer = function (buffer, initialOffset, allowWitness) {
     const baseBuf = origToBuffer.call(this, undefined, 0, allowWitness);
     const timeBuf = Buffer.allocUnsafe(4);
     timeBuf.writeUInt32LE(txTime, 0);
 
-    // Вставляем 4 байта nTime сразу после первых 4 байт (nVersion)
     const fullBuf = Buffer.concat([
       baseBuf.subarray(0, 4),
       timeBuf,
@@ -239,17 +239,36 @@ async function buildSignedTransaction(share, keyPair, address) {
     return fullBuf;
   };
 
+  TxProto.hashForSignature = function (inIndex, prevOutScript, hashType) {
+    // Временно подменяем версию на 8-байтный буфер при расчете SIGHASH
+    const txTmp = this.clone();
+    if (inIndex >= txTmp.ins.length) return Buffer.from('0000000000000000000000000000000000000000000000000000000000000001', 'hex');
+
+    const ourScript = bitcoin.script.compile(bitcoin.script.decompile(prevOutScript).filter(x => x !== bitcoin.opcodes.OP_CODESEPARATOR));
+    txTmp.ins.forEach((txIn, i) => {
+      txIn.script = i === inIndex ? ourScript : Buffer.alloc(0);
+    });
+
+    // Получаем стандартный буфер txTmp (уже с nTime благодаря патчу __toBuffer!)
+    const txBuf = txTmp.__toBuffer(undefined, 0, false);
+    const hashTypeBuf = Buffer.allocUnsafe(4);
+    hashTypeBuf.writeInt32LE(hashType, 0);
+
+    return bitcoin.crypto.hash256(Buffer.concat([txBuf, hashTypeBuf]));
+  };
+
   let txHex;
   try {
     inputs.forEach((u, i) => txb.sign(i, keyPair));
     const tx = txb.buildIncomplete();
     txHex = tx.toHex();
   } finally {
-    // Возвращаем стандартное поведение Transaction после сборки
     TxProto.__toBuffer = origToBuffer;
+    TxProto.hashForSignature = origHashForSignature;
   }
 
   return txHex;
+
 }
 // === ЭКСПОРТ SHARE ===
 function exportShare(share) {
