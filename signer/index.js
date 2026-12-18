@@ -63,8 +63,6 @@ async function rpcCall(method, params = []) {
       console.log(`[RPC] Calling ${url} -> ${method}`);
 
       const res = await axios.post(url, {
-        jsonrpc: '2.0',
-        id: Date.now(),
         method,
         params
       }, {
@@ -137,7 +135,6 @@ async function buildSignedTransaction(share, keyPair, address) {
   const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
   const unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
-  if (!unspents || !unspents.length) throw new Error('No UTXO found — нужен баланс PKOIN на адресе');
 
   const target = PC_TX_FEE_SAT;
   const sorted = [...unspents].sort((a, b) => {
