@@ -126,34 +126,31 @@ function getOptype(share) {
 
 // === СБОРКА ТРАНЗАКЦИИ ===
 async function buildSignedTransaction(share, keyPair, address) {
-  const serialize = serializeShare(share);
-  const hashHex = bitcoin.crypto.hash256(Buffer.from(serialize, 'utf8')).toString('hex');
-  const optype = getOptype(share);
+  const normalizedShare = exportShare(share);
+  const serialize = serializeShare(normalizedShare);
+  const hashHex = bitcoin.crypto.sha256(Buffer.from(serialize, 'utf8')).toString('hex');
+  const optype = getOptype(normalizedShare);
   const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
   let unspents = null;
   const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
 
   const strategies = [
-    // 1. Вызов как в pocketnet.gui: POST /rpc/txunspent с объектом
     () => axios.post(`${proxyBase}/rpc/txunspent`, {
       addresses: [address],
       minconf: 1,
       maxconf: 9999999
     }, { timeout: 15000 }),
 
-    // 2. Вызов /rpc/txunspent с массивом параметров
     () => axios.post(`${proxyBase}/rpc/txunspent`, [
       [address], 1, 9999999
     ], { timeout: 15000 }),
 
-    // 3. Вызов /rpc/ с parameters (формат pocketnet-proxy)
     () => axios.post(`${proxyBase}/rpc/`, {
       method: 'txunspent',
       parameters: [[address], 1, 9999999]
     }, { timeout: 15000 }),
 
-    // 4. Вызов /rpc/ со строковым массивом адресов
     () => axios.post(`${proxyBase}/rpc/`, {
       method: 'txunspent',
       params: [JSON.stringify([address]), 1, 9999999]
@@ -203,7 +200,7 @@ async function buildSignedTransaction(share, keyPair, address) {
   if (totalSat < target) throw new Error('Недостаточно PKOIN для комиссии');
 
   const txb = new bitcoin.TransactionBuilder(BASTYON_NETWORK);
-  inputs.forEach((u, i) => {
+  inputs.forEach((u) => {
     txb.addInput(u.txid, u.vout, null, Buffer.from(u.scriptPubKey, 'hex'));
   });
 
@@ -240,16 +237,18 @@ async function buildSignedTransaction(share, keyPair, address) {
   };
 
   TxProto.hashForSignature = function (inIndex, prevOutScript, hashType) {
-    // Временно подменяем версию на 8-байтный буфер при расчете SIGHASH
     const txTmp = this.clone();
-    if (inIndex >= txTmp.ins.length) return Buffer.from('0000000000000000000000000000000000000000000000000000000000000001', 'hex');
+    if (inIndex >= txTmp.ins.length) {
+      return Buffer.from('0000000000000000000000000000000000000000000000000000000000000001', 'hex');
+    }
 
-    const ourScript = bitcoin.script.compile(bitcoin.script.decompile(prevOutScript).filter(x => x !== bitcoin.opcodes.OP_CODESEPARATOR));
+    const ourScript = bitcoin.script.compile(
+      bitcoin.script.decompile(prevOutScript).filter(x => x !== bitcoin.opcodes.OP_CODESEPARATOR)
+    );
     txTmp.ins.forEach((txIn, i) => {
       txIn.script = i === inIndex ? ourScript : Buffer.alloc(0);
     });
 
-    // Получаем стандартный буфер txTmp (уже с nTime благодаря патчу __toBuffer!)
     const txBuf = txTmp.__toBuffer(undefined, 0, false);
     const hashTypeBuf = Buffer.allocUnsafe(4);
     hashTypeBuf.writeInt32LE(hashType, 0);
@@ -268,8 +267,8 @@ async function buildSignedTransaction(share, keyPair, address) {
   }
 
   return txHex;
-
 }
+
 // === ЭКСПОРТ SHARE ===
 function exportShare(share) {
   return {
