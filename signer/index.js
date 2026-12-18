@@ -98,7 +98,7 @@ async function rpcCall(method, params = []) {
 }
 
 
-// === СЕРИАЛИЗАЦИЯ SHARE ===
+// === СЕРИАЛИЗАЦИЯ SHARE (строго как в pocketnet.core Share::GetHash) ===
 function serializeShare(exportedShare) {
   const articleversion2 = exportedShare.s && exportedShare.s.v === 'a' && exportedShare.s.version && exportedShare.s.version >= 2;
   const textvalue = articleversion2 ? JSON.stringify(exportedShare.m) : (exportedShare.m || '');
@@ -128,11 +128,10 @@ function getOptype(share) {
 async function buildSignedTransaction(share, keyPair, address) {
   const normalizedShare = exportShare(share);
   const serialize = serializeShare(normalizedShare);
-  const hashHex = bitcoin.crypto.sha256(Buffer.from(serialize, 'utf8')).toString('hex');
+  // Двойной SHA-256 (hash256) от URL-encoded строки + 64-байтовый ASCII hex в OP_RETURN
+  const hashHex = bitcoin.crypto.hash256(Buffer.from(serialize, 'utf8')).toString('hex');
   const optype = getOptype(normalizedShare);
-
-  // В Bastyon хэш в OP_RETURN передаётся как 32-байтовый бинарный буфер ('hex'), а не 64-байтовый ('utf8')
-  const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'hex')];
+  const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
   let unspents = null;
   const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
@@ -271,13 +270,12 @@ async function buildSignedTransaction(share, keyPair, address) {
   return txHex;
 }
 
-// === ЭКСПОРТ SHARE (с кодированием как в pocketnet.gui) ===
+// === ЭКСПОРТ SHARE (строго как в pocketnet.gui) ===
 function exportShare(share) {
   return {
     c: share.c ? encodeURIComponent(share.c) : '',
     m: share.m ? encodeURIComponent(share.m) : '',
     u: share.u ? encodeURIComponent(share.u) : '',
-    p: share.p || {},
     t: (share.t || []).map(tag => encodeURIComponent(tag)),
     i: share.i || [],
     s: share.s || { a: ['cm', 'r', 'i', 'u', 'p'], v: 'p', videos: [], image: 'a', f: '0', c: '' },
