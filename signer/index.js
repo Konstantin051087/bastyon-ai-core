@@ -99,16 +99,16 @@ async function rpcCall(method, params = []) {
 
 
 // === СЕРИАЛИЗАЦИЯ SHARE ===
-function serializeShare(share) {
-  const articleversion2 = share.s && share.s.v === 'a' && share.s.version && share.s.version >= 2;
-  const textvalue = articleversion2 ? JSON.stringify(share.m) : (share.m || '');
-  return (share.u || '') +
-         (share.c || '') +
+function serializeShare(exportedShare) {
+  const articleversion2 = exportedShare.s && exportedShare.s.v === 'a' && exportedShare.s.version && exportedShare.s.version >= 2;
+  const textvalue = articleversion2 ? JSON.stringify(exportedShare.m) : (exportedShare.m || '');
+  return (exportedShare.u || '') +
+         (exportedShare.c || '') +
          textvalue +
-         (share.t || []).join(',') +
-         (share.i || []).join(',') +
-         (share.txidEdit || '') +
-         (share.txidRepost || '');
+         (exportedShare.t || []).join(',') +
+         (exportedShare.i || []).join(',') +
+         (exportedShare.txidEdit || '') +
+         (exportedShare.txidRepost || '');
 }
 
 // === optype / optstype ===
@@ -130,6 +130,7 @@ async function buildSignedTransaction(share, keyPair, address) {
   const serialize = serializeShare(normalizedShare);
   const hashHex = bitcoin.crypto.sha256(Buffer.from(serialize, 'utf8')).toString('hex');
   const optype = getOptype(normalizedShare);
+  // В Bastyon OP_RETURN содержит: optype (utf8) и 64-символьный hashHex (utf8)
   const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
   let unspents = null;
@@ -269,16 +270,16 @@ async function buildSignedTransaction(share, keyPair, address) {
   return txHex;
 }
 
-// === ЭКСПОРТ SHARE ===
+// === ЭКСПОРТ SHARE (с кодированием как в pocketnet.gui) ===
 function exportShare(share) {
   return {
-    c: share.c || '',
-    m: share.m || '',
-    u: share.u || '',
+    c: share.c ? encodeURIComponent(share.c) : '',
+    m: share.m ? encodeURIComponent(share.m) : '',
+    u: share.u ? encodeURIComponent(share.u) : '',
     p: share.p || {},
-    t: share.t || [],
+    t: (share.t || []).map(tag => encodeURIComponent(tag)),
     i: share.i || [],
-    s: share.s || { a: ['cm','r','i','u','p'], v: 'p', videos: [], image: 'a', f: '0', c: '' },
+    s: share.s || { a: ['cm', 'r', 'i', 'u', 'p'], v: 'p', videos: [], image: 'a', f: '0', c: '' },
     l: share.l || 'ru',
     txidEdit: share.txidEdit || '',
     txidRepost: share.txidRepost || ''
