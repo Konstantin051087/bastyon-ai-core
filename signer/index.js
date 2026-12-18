@@ -220,12 +220,11 @@ async function buildSignedTransaction(share, keyPair, address) {
 
   // === ПАТЧ ДЛЯ BASTYON (nTime после nVersion) ===
   const txTime = Math.floor(Date.now() / 1000);
-  const rawTx = txb.__tx;
-  const origToBuffer = rawTx.__toBuffer.bind(rawTx);
+  const TxProto = bitcoin.Transaction.prototype;
+  const origToBuffer = TxProto.__toBuffer;
 
-  rawTx.__toBuffer = function (buffer, initialOffset, allowWitness) {
-    // Вызываем оригинальную сериализацию во временный буфер
-    const baseBuf = origToBuffer(undefined, 0, allowWitness);
+  TxProto.__toBuffer = function (buffer, initialOffset, allowWitness) {
+    const baseBuf = origToBuffer.call(this, undefined, 0, allowWitness);
     const timeBuf = Buffer.allocUnsafe(4);
     timeBuf.writeUInt32LE(txTime, 0);
 
@@ -243,11 +242,17 @@ async function buildSignedTransaction(share, keyPair, address) {
     return fullBuf;
   };
 
-  inputs.forEach((u, i) => txb.sign(i, keyPair));
+  let txHex;
+  try {
+    inputs.forEach((u, i) => txb.sign(i, keyPair));
+    const tx = txb.buildIncomplete();
+    txHex = tx.toHex();
+  } finally {
+    // Возвращаем стандартное поведение Transaction после сборки
+    TxProto.__toBuffer = origToBuffer;
+  }
 
-  const tx = txb.buildIncomplete();
-  return tx.toHex();
-}
+  return txHex;
 
 // === ЭКСПОРТ SHARE ===
 function exportShare(share) {
