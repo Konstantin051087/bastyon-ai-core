@@ -130,8 +130,9 @@ async function buildSignedTransaction(share, keyPair, address) {
   const serialize = serializeShare(normalizedShare);
   const hashHex = bitcoin.crypto.sha256(Buffer.from(serialize, 'utf8')).toString('hex');
   const optype = getOptype(normalizedShare);
-  // В Bastyon OP_RETURN содержит: optype (utf8) и 64-символьный hashHex (utf8)
-  const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
+
+  // В Bastyon хэш в OP_RETURN передаётся как 32-байтовый бинарный буфер ('hex'), а не 64-байтовый ('utf8')
+  const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'hex')];
 
   let unspents = null;
   const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
