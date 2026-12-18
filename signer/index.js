@@ -134,7 +134,58 @@ async function buildSignedTransaction(share, keyPair, address) {
   const optype = getOptype(share);
   const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
 
-  const unspents = await rpcCall('txunspent', [[address], 1, 9999999]);
+  let unspents = null;
+  const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
+
+  const strategies = [
+    // 1. Вызов как в pocketnet.gui: POST /rpc/txunspent с объектом
+    () => axios.post(`${proxyBase}/rpc/txunspent`, {
+      addresses: [address],
+      minconf: 1,
+      maxconf: 9999999
+    }, { timeout: 15000 }),
+
+    // 2. Вызов /rpc/txunspent с массивом параметров
+    () => axios.post(`${proxyBase}/rpc/txunspent`, [
+      [address], 1, 9999999
+    ], { timeout: 15000 }),
+
+    // 3. Вызов /rpc/ с parameters (формат pocketnet-proxy)
+    () => axios.post(`${proxyBase}/rpc/`, {
+      method: 'txunspent',
+      parameters: [[address], 1, 9999999]
+    }, { timeout: 15000 }),
+
+    // 4. Вызов /rpc/ со строковым массивом адресов
+    () => axios.post(`${proxyBase}/rpc/`, {
+      method: 'txunspent',
+      params: [JSON.stringify([address]), 1, 9999999]
+    }, { timeout: 15000 })
+  ];
+
+  let lastErr = null;
+  for (let i = 0; i < strategies.length; i++) {
+    try {
+      const r = await strategies[i]();
+      const data = r.data?.data ?? r.data?.result ?? r.data;
+      if (Array.isArray(data)) {
+        unspents = data;
+        console.log(`[txunspent] Strategy #${i + 1} succeeded! UTXOs:`, unspents.length);
+        break;
+      }
+    } catch (e) {
+      lastErr = e.response?.data ? JSON.stringify(e.response.data) : e.message;
+      console.warn(`[txunspent] Strategy #${i + 1} failed:`, lastErr);
+    }
+  }
+
+  if (!unspents) {
+    throw new Error(`All txunspent strategies failed for ${address}: ${lastErr}`);
+  }
+
+  if (!unspents.length) {
+    throw new Error('No UTXO found — нужен баланс PKOIN на адресе');
+  }
 
   const target = PC_TX_FEE_SAT;
   const sorted = [...unspents].sort((a, b) => {
