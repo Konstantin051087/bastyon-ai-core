@@ -395,7 +395,62 @@ app.post('/publish-post', async (req, res) => {
     const exported = exportShare(share);
 
     console.log('[PUBLISH] Sending to Bastyon RPC...');
-    const txid = await rpcCall('sendrawtransactionwithmessage', [hex, JSON.stringify(exported), optstype]);
+    const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
+    const exportedStr = JSON.stringify(exported);
+
+    const sendStrategies = [
+      // 1. Официальный формат прокси Bastyon (/rpc/sendrawtransactionwithmessage) с объектом
+      () => axios.post(`${proxyBase}/rpc/sendrawtransactionwithmessage`, {
+        hex,
+        message: exportedStr,
+        type: optstype
+      }, { timeout: 20000 }),
+
+      // 2. Вызов /rpc/sendrawtransactionwithmessage с массивом из 3 строк
+      () => axios.post(`${proxyBase}/rpc/sendrawtransactionwithmessage`, [
+        hex,
+        exportedStr,
+        String(optstype || 'share')
+      ], { timeout: 20000 }),
+
+      // 3. Вызов /rpc/sendrawtransactionwithmessage с 4-м параметром (пустая строка)
+      () => axios.post(`${proxyBase}/rpc/sendrawtransactionwithmessage`, [
+        hex,
+        exportedStr,
+        String(optstype || 'share'),
+        ''
+      ], { timeout: 20000 }),
+
+      // 4. Вызов /rpc/ с parameters (обёртка pocketnet-proxy)
+      () => axios.post(`${proxyBase}/rpc/`, {
+        method: 'sendrawtransactionwithmessage',
+        parameters: [hex, exportedStr, String(optstype || 'share')]
+      }, { timeout: 20000 })
+    ];
+
+    let txid = null;
+    let lastSendErr = null;
+    for (let i = 0; i < sendStrategies.length; i++) {
+      try {
+        const r = await sendStrategies[i]();
+        const body = r.data;
+        if (body && body.error) {
+          throw new Error(JSON.stringify(body.error));
+        }
+        txid = body?.data ?? body?.result ?? body;
+        if (typeof txid === 'string' && txid.length >= 32) {
+          console.log(`[PUBLISH] Strategy #${i + 1} succeeded! txid:`, txid);
+          break;
+        }
+      } catch (e) {
+        lastSendErr = e.response?.data ? JSON.stringify(e.response.data) : e.message;
+        console.warn(`[PUBLISH] Send strategy #${i + 1} failed:`, lastSendErr);
+      }
+    }
+
+    if (!txid || typeof txid !== 'string') {
+      throw new Error(`All sendrawtransactionwithmessage strategies failed: ${lastSendErr}`);
+    }
 
     console.log('[PUBLISH] OK txid:', txid);
     res.json({ success: true, txid, address: cleanAddress });
