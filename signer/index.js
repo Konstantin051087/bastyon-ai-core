@@ -395,7 +395,7 @@ app.post('/publish-post', async (req, res) => {
     const exported = exportShare(share);
 
     console.log('[PUBLISH] Sending to Bastyon RPC...');
-    const txid = await rpcCall('sendrawtransactionwithmessage', [hex, exported, optstype]);
+    const txid = await rpcCall('sendrawtransactionwithmessage', [hex, JSON.stringify(exported), optstype]);
 
     console.log('[PUBLISH] OK txid:', txid);
     res.json({ success: true, txid, address: cleanAddress });
