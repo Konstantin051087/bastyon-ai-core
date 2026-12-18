@@ -128,10 +128,11 @@ function getOptype(share) {
 async function buildSignedTransaction(share, keyPair, address) {
   const normalizedShare = exportShare(share);
   const serialize = serializeShare(normalizedShare);
-  // Двойной SHA-256 (hash256) от URL-encoded строки + 64-байтовый ASCII hex в OP_RETURN
+  // 1. Двойной SHA-256 (hash256)
   const hashHex = bitcoin.crypto.hash256(Buffer.from(serialize, 'utf8')).toString('hex');
   const optype = getOptype(normalizedShare);
-  const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'utf8')];
+  // 2. Ровно как в эталонной транзакции (6a 05 <optype> 20 <32_bytes_hash>):
+  const opreturnData = [Buffer.from(optype, 'utf8'), Buffer.from(hashHex, 'hex')];
 
   let unspents = null;
   const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
