@@ -538,6 +538,56 @@ app.get('/test-rpc', async (req, res) => {
   res.json({ results });
 });
 
+app.get('/inspect-bastyon', async (req, res) => {
+  try {
+    const proxyBase = 'https://' + '2.pocketnet.app' + ':8899';
+    // 1. Берем 1 последний пост из ленты Bastyon
+    const feedRes = await axios.post(`${proxyBase}/rpc/gethierarchicalstrip`, [
+      0, '', 1, 'ru', [], [], [], [], []
+    ], { timeout: 10000 });
+
+    const contents = feedRes.data?.data?.contents || feedRes.data?.result?.contents || [];
+    const post = contents.find(c => c.type === 'share' && !c.txidEdit && !c.txidRepost) || contents[0];
+    if (!post) return res.json({ error: 'No post found', rawFeed: feedRes.data });
+
+    // 2. Берем сырую транзакцию этого поста из блокчейна
+    const txRes = await axios.post(`${proxyBase}/rpc/getrawtransaction`, [
+      post.txid, 1
+    ], { timeout: 10000 });
+
+    const txData = txRes.data?.data || txRes.data?.result || txRes.data;
+    const opRetVout = (txData.vout || []).find(v => v.scriptPubKey?.asm?.startsWith('OP_RETURN'));
+
+    // 3. Проверяем разные варианты расчета хэша на реальном посте
+    const rawStr = (post.u || '') + (post.c || '') + (post.m || '') +
+      (post.t || []).join(',') + (post.i || []).join(',') +
+      (post.txidEdit || '') + (post.txidRepost || '');
+
+    const encStr = (post.u ? encodeURIComponent(post.u) : '') +
+      (post.c ? encodeURIComponent(post.c) : '') +
+      (post.m ? encodeURIComponent(post.m) : '') +
+      (post.t || []).map(encodeURIComponent).join(',') +
+      (post.i || []).join(',') +
+      (post.txidEdit || '') + (post.txidRepost || '');
+
+    res.json({
+      txid: post.txid,
+      opRetIndex: opRetVout?.n,
+      opRetAsm: opRetVout?.scriptPubKey?.asm,
+      opRetHex: opRetVout?.scriptPubKey?.hex,
+      hashes: {
+        raw_sha256: bitcoin.crypto.sha256(Buffer.from(rawStr, 'utf8')).toString('hex'),
+        raw_hash256: bitcoin.crypto.hash256(Buffer.from(rawStr, 'utf8')).toString('hex'),
+        enc_sha256: bitcoin.crypto.sha256(Buffer.from(encStr, 'utf8')).toString('hex'),
+        enc_hash256: bitcoin.crypto.hash256(Buffer.from(encStr, 'utf8')).toString('hex')
+      },
+      samplePost: { c: post.c, m: post.m, u: post.u, t: post.t, i: post.i }
+    });
+  } catch (e) {
+    res.status(500).json({ error: e.message, details: e.response?.data || null });
+  }
+});
+
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`Bastyon Signer Bridge запущен на http://127.0.0.1:${PORT} (stateless)`);
   console.log(`Ноды: ${RPC_NODES.map(n => `${n.host}:${n.port}`).join(', ')}`);
