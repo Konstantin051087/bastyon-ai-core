@@ -218,9 +218,34 @@ async function buildSignedTransaction(share, keyPair, address) {
     txb.addOutput(address, change);
   }
 
+  // === ПАТЧ ДЛЯ BASTYON (nTime после nVersion) ===
+  const txTime = Math.floor(Date.now() / 1000);
+  const rawTx = txb.__tx;
+  const origToBuffer = rawTx.__toBuffer.bind(rawTx);
+
+  rawTx.__toBuffer = function (buffer, initialOffset, allowWitness) {
+    // Вызываем оригинальную сериализацию во временный буфер
+    const baseBuf = origToBuffer(undefined, 0, allowWitness);
+    const timeBuf = Buffer.allocUnsafe(4);
+    timeBuf.writeUInt32LE(txTime, 0);
+
+    // Вставляем 4 байта nTime сразу после первых 4 байт (nVersion)
+    const fullBuf = Buffer.concat([
+      baseBuf.subarray(0, 4),
+      timeBuf,
+      baseBuf.subarray(4)
+    ]);
+
+    if (buffer) {
+      fullBuf.copy(buffer, initialOffset || 0);
+      return buffer;
+    }
+    return fullBuf;
+  };
+
   inputs.forEach((u, i) => txb.sign(i, keyPair));
 
-  const tx = txb.build();
+  const tx = txb.buildIncomplete();
   return tx.toHex();
 }
 
