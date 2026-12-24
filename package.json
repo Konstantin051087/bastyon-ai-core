@@ -1,0 +1,20 @@
+{
+  "name": "telegram-to-obsidian",
+  "version": "1.0.0",
+  "description": "Obsidian плагин для парсинга Telegram-каналов с поддержкой прокси",
+  "main": "dist/main.js",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production"
+  },
+  "dependencies": {
+    "socks-proxy-agent": "^8.0.5"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.28.2",
+    "obsidian": "latest",
+    "tslib": "2.6.2",
+    "typescript": "5.3.3"
+  }
+}

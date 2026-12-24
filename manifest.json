@@ -1,0 +1,9 @@
+    {
+  "id": "telegram-to-obsidian",
+  "name": "Telegram to Obsidian",
+  "version": "1.0.0",
+  "minAppVersion": "0.15.0",
+  "description": "Парсит посты из Telegram-каналов и сохраняет в Obsidian",
+  "author": "Konstantin",
+  "isDesktopOnly": true
+}
