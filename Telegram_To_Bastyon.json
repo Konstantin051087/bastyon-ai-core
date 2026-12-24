@@ -125,10 +125,10 @@
         },
         "folderId": {
           "__rl": true,
-          "value": "1IhUfm8-9Kfvkk4HneEfnBX0jYaFeJvu2",
+          "value": "",
           "mode": "list",
-          "cachedResultName": "Bastyon_Media",
-          "cachedResultUrl": "https://drive.google.com/drive/folders/1IhUfm8-9Kfvkk4HneEfnBX0jYaFeJvu2"
+          "cachedResultName": "",
+          "cachedResultUrl": ""
         },
         "options": {}
       },
@@ -142,7 +142,7 @@
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
-          "id": "Ne3kzg6KdrXnWht0",
+          "id": "",
           "name": "Google Drive account"
         }
       }
@@ -266,7 +266,7 @@
           "parameters": [
             {
               "name": "key",
-              "value": "a6dd8c262dba4bb287bedfbf53ec48eb"
+              "value": ""
             }
           ]
         },
@@ -592,15 +592,15 @@
       ]
     }
   },
-  "active": true,
+  "active": false,
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "9014782b-6f69-42ad-a868-60cbcca5f337",
+  "versionId": "",
   "meta": {
     "templateCredsSetupCompleted": true,
-    "instanceId": "4c69ddf977ac86eaac810aac09ce322ec111a642e0e901337587241554074340"
+    "instanceId": ""
   },
-  "id": "uPPdFl6BQDS0hyYR",
+  "id": "",
   "tags": []
 }
