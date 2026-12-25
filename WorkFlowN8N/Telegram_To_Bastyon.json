@@ -1,5 +1,5 @@
 {
-  "name": "Telegram To Bastyon",
+  "name": "My workflow 2",
   "nodes": [
     {
       "parameters": {
@@ -8,7 +8,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "cb2d198d-4a2d-4456-a488-ba3da72444f8",
+      "id": "261bfdab-966f-4994-828f-c6708db4db82",
       "name": "Webhook Post",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -25,7 +25,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "dca77c34-fb48-42fc-88e5-fbe59745b4c3",
+      "id": "5b4b88b3-44b8-474a-af15-40ee3ed148de",
       "name": "Webhook Init",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -39,7 +39,7 @@
       "parameters": {
         "jsCode": "const rawInput = $input.first().json;\n\n// 1. Универсально достаём тело запроса (поддержка разных версий Webhook в n8n)\nlet body = rawInput.body !== undefined ? rawInput.body : rawInput;\nif (typeof body === 'string') {\n  try {\n    body = JSON.parse(body);\n  } catch (e) {\n    body = {};\n  }\n}\n\n// 2. Ветка инициализации Signer Bridge (stateless — опционально)\nif (body.wif !== undefined) {\n  return [{\n    json: {\n      isInit: true,\n      hasFilesToUpload: false,\n      wif: body.wif || '',\n      address: body.address || '',\n      encryptionKey: body.encryptionKey || ''\n    }\n  }];\n}\n\nconst post = body.post || {};\nconst allMedia = Array.isArray(post.media) ? post.media : [];\n\n// 3. Файлы с base64 → загружаем на Google Drive / ImgBB\nconst filesToUpload = allMedia.filter(m => m && m.base64);\n\n// 4. Документы со ссылками t.me/ → передаём как внешние ссылки\nconst externalLinks = allMedia.filter(m => m && m.externalUrl);\n\nreturn [{\n  json: {\n    isInit: false,\n    hasFilesToUpload: filesToUpload.length > 0,\n    debugTotalMedia: allMedia.length,\n    debugHasBodyWrapper: rawInput.body !== undefined,\n    post,\n    settings: body.settings || {},\n    filesToUpload,\n    externalLinks\n  }\n}];\n"
       },
-      "id": "2fd2e279-038a-486a-9b4c-59d0c9e078c6",
+      "id": "3a6935c3-0c3e-472f-a665-272f7b5acc25",
       "name": "Extract Post & Media",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -73,7 +73,7 @@
         },
         "options": {}
       },
-      "id": "8e46cb0d-094f-4d0e-bb94-8dfa630ec8f6",
+      "id": "fe95984b-865a-4ae4-9e27-4f940aadba5c",
       "name": "Is Init?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -93,7 +93,7 @@
           "timeout": 30000
         }
       },
-      "id": "c001f675-5e99-484c-90bf-b2e3b65a1bba",
+      "id": "2201cd30-9c01-4889-8f15-c744a5d193be",
       "name": "Init Signer Bridge",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
@@ -106,7 +106,7 @@
       "parameters": {
         "jsCode": "const item = $input.first().json;\nconst items = [];\n\nfor (const m of item.filesToUpload) {\n  const buffer = Buffer.from(m.base64, 'base64');\n  items.push({\n    json: {\n      type: m.type,\n      name: m.name || 'file.bin',\n      postId: item.post.id\n    },\n    binary: {\n      data: {\n        data: buffer.toString('base64'),\n        mimeType: m.mimeType || 'application/octet-stream',\n        fileName: m.name || 'file.bin'\n      }\n    }\n  });\n}\nreturn items;"
       },
-      "id": "7fb2f7bb-62c9-42a2-a6af-25844d78033b",
+      "id": "adefbc99-c7d6-40f0-9995-dd2807f8bbcc",
       "name": "Prepare Binary Files",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -132,26 +132,20 @@
         },
         "options": {}
       },
-      "id": "376607ee-db74-4480-99f5-a1800d0b28f3",
+      "id": "cff04f51-3bf2-4d2f-b8de-bc6c6a4ba14f",
       "name": "Upload to Google Drive",
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
         500,
         360
-      ],
-      "credentials": {
-        "googleDriveOAuth2Api": {
-          "id": "",
-          "name": "Google Drive account"
-        }
-      }
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Получаем базовые данные из первого узла\nconst baseData = $('Extract Post & Media').first().json;\nconst origMedia = baseData.filesToUpload || [];\n\n// Получаем все загруженные файлы (от ImgBB и Google Drive через Merge)\nconst uploadedItems = $input.all();\n\n// Если нет загруженных файлов — возвращаем пустой массив\nif (!uploadedItems || uploadedItems.length === 0) {\n  return [{\n    json: {\n      isInit: false,\n      post: baseData.post,\n      settings: baseData.settings,\n      uploadedFiles: [],\n      externalLinks: baseData.externalLinks || []\n    }\n  }];\n}\n\nconst driveBase = 'https://drive.google.com/file/d/';\nconst ucBase = 'https://drive.google.com/uc?export=view&id=';\n\nconst uploadedFiles = uploadedItems.map((item, idx) => {\n  const json = item.json || {};\n  const imgData = json.data && (json.data.display_url || json.data.url) ? json.data : null;\n\n  // Ответ ImgBB: { data: { display_url, url, title, ... } }\n  if (imgData) {\n    const imgTitle = imgData.title || '';\n    const orig = origMedia.find(m => m.name && imgTitle && m.name.startsWith(imgTitle)) || origMedia[idx] || {};\n    return {\n      type: 'photo',\n      name: orig.name || imgTitle || 'Фото',\n      url: imgData.url || imgData.display_url\n    };\n  }\n\n  // Ответ Google Drive: { id, name, webViewLink, webContentLink }\n  const driveName = json.name || '';\n  const orig = origMedia.find(m => m.name && driveName.endsWith(m.name)) || origMedia[idx] || {};\n  const fileId = json.id;\n  const viewUrl = json.webViewLink || `${driveBase}${fileId}/view`;\n  const directUrl = json.webContentLink\n    ? json.webContentLink.replace('export=download', 'export=view')\n    : `${ucBase}${fileId}`;\n\n  return {\n    type: orig.type || 'document',\n    name: orig.name || driveName || 'Файл',\n    url: viewUrl,\n    directImgUrl: directUrl\n  };\n});\n  \n  // Ответ Google Drive: { id, webViewLink, webContentLink }\n  const fileId = item.json.id;\n  const viewUrl = item.json.webViewLink || `${driveBase}${fileId}/view`;\n  const directUrl = item.json.webContentLink\n    ? item.json.webContentLink.replace('export=download', 'export=view')\n    : `${ucBase}${fileId}`;\n  \n  return {\n    type: orig.type || 'document',\n    name: orig.name || item.json.name || 'Файл',\n    url: viewUrl,\n    directImgUrl: directUrl\n  };\n});\n\nreturn [{\n  json: {\n    isInit: false,\n    post: baseData.post,\n    settings: baseData.settings,\n    uploadedFiles,\n    externalLinks: baseData.externalLinks || []\n  }\n}];"
+        "jsCode": "// Получаем базовые данные из первого узла\nconst baseData = $('Extract Post & Media').first().json;\nconst origMedia = baseData.filesToUpload || [];\n\n// Получаем все загруженные файлы (от ImgBB и Google Drive через Merge)\nconst uploadedItems = $input.all();\n\n// Если нет загруженных файлов — возвращаем пустой массив\nif (!uploadedItems || uploadedItems.length === 0) {\n  return [{\n    json: {\n      isInit: false,\n      post: baseData.post,\n      settings: baseData.settings,\n      uploadedFiles: [],\n      externalLinks: baseData.externalLinks || []\n    }\n  }];\n}\n\nconst driveBase = 'https://drive.google.com/file/d/';\nconst ucBase = 'https://drive.google.com/uc?export=view&id=';\n\nconst uploadedFiles = uploadedItems.map((item, idx) => {\n  const json = item.json || {};\n  const imgData = json.data && (json.data.display_url || json.data.url) ? json.data : null;\n\n  // Ответ ImgBB: { data: { display_url, url, title, ... } }\n  if (imgData) {\n    const imgTitle = imgData.title || '';\n    const orig = origMedia.find(m => m.name && imgTitle && m.name.startsWith(imgTitle)) || origMedia[idx] || {};\n    return {\n      type: 'photo',\n      name: orig.name || imgTitle || 'Фото',\n      url: imgData.url || imgData.display_url\n    };\n  }\n\n  // Ответ Google Drive: { id, name, webViewLink, webContentLink }\n  const driveName = json.name || '';\n  const orig = origMedia.find(m => m.name && driveName.endsWith(m.name)) || origMedia[idx] || {};\n  const fileId = json.id;\n  const viewUrl = json.webViewLink || `${driveBase}${fileId}/view`;\n  const directUrl = json.webContentLink\n    ? json.webContentLink.replace('export=download', 'export=view')\n    : `${ucBase}${fileId}`;\n\n  return {\n    type: orig.type || 'document',\n    name: orig.name || driveName || 'Файл',\n    url: viewUrl,\n    directImgUrl: directUrl\n  };\n});\n\nreturn [{\n  json: {\n    isInit: false,\n    post: baseData.post,\n    settings: baseData.settings,\n    uploadedFiles,\n    externalLinks: baseData.externalLinks || []\n  }\n}];"
       },
-      "id": "7e885405-73b8-477c-95b1-49fa14cbc50c",
+      "id": "c37b912f-9c56-4e5b-8eb2-0ff281591551",
       "name": "Collect Drive Links",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -164,7 +158,7 @@
       "parameters": {
         "jsCode": "const input = $input.first().json;\n\nif (input.isInit) {\n  return [{ json: input }];\n}\n\nconst post = input.post || {};\nconst settings = input.settings || {};\nconst uploadedFiles = input.uploadedFiles || [];\nconst externalLinks = input.externalLinks || [];\n\nlet rawText = (post.formatted || post.text || '').trim();\n\n// 1. Первая внешняя ссылка для превью Bastyon (поле u)\nconst urlMatch = rawText.match(/https?:\\/\\/[^\\s\\)\\]]+/);\nconst mainUrl = urlMatch ? urlMatch[0] : '';\n\n// 2. Markdown-ссылки [Текст](url) → Текст — url\nrawText = rawText.replace(/\\[([^\\]]+)\\]\\((https?:\\/\\/[^\\)]+)\\)/g, (match, label, url) => {\n  const cleanLabel = label.replace(/\\*+/g, '').trim();\n  return `${cleanLabel} — ${url}`;\n});\n\n// 3. Очищаем звёздочки Markdown\nrawText = rawText.replace(/\\*{2,}/g, '');\n\n// 4. Хэштеги\nconst extractedTags = (rawText.match(/#[a-zA-Zа-яА-ЯёЁ0-9_]+/g) || [])\n  .map(tag => tag.replace('#', '').toLowerCase())\n  .slice(0, 5);\nconst tags = extractedTags.length > 0 ? extractedTags : ['новости', 'материалы'];\n\n// 5. Заголовок (c) и текст (m) без дублирования\nconst lines = rawText.split('\\n').map(l => l.trim()).filter(Boolean);\nlet caption = '';\nlet bodyText = rawText;\nif (lines.length > 1 && lines[0].length <= 100) {\n  caption = lines[0];\n  bodyText = rawText.replace(lines[0], '').trim();\n}\n\n// 6. Фото → в галерею share.i (поддерживаем url И directImgUrl для совместимости)\nconst images = uploadedFiles\n  .filter(f => f.type === 'photo')\n  .map(f => f.url || f.directImgUrl)\n  .filter(u => u && u.startsWith('https://'));\n\n// 7. Документы → список ссылок (поддерживаем url И viewUrl)\nconst driveAttachments = uploadedFiles\n  .filter(f => f.type !== 'photo')\n  .map(f => `📎 ${f.name}: ${f.url || f.viewUrl}`)\n  .filter(s => !s.endsWith(': undefined') && !s.endsWith(': '));\n\n// 8. Внешние ссылки t.me/\nconst telegramAttachments = externalLinks\n  .map(f => `📎 ${f.name}: ${f.externalUrl}`);\n\nconst allAttachments = [...driveAttachments, ...telegramAttachments];\nif (allAttachments.length > 0) {\n  bodyText += '\\n\\nПрикреплённые файлы:\\n' + allAttachments.join('\\n');\n}\n\nconst share = {\n  c: caption,\n  m: bodyText,\n    u: images.length > 0 ? '' : mainUrl,\n  t: tags,\n  i: images,\n  s: { a: ['cm', 'r', 'i', 'u', 'p'], v: 'p', videos: [], image: 'a', f: '0', c: '' },\n  l: 'ru',\n  txidEdit: '',\n  txidRepost: ''\n};\n\nreturn [{\n  json: {\n    isInit: false,\n    share,\n    encryptionKey: (settings.encryptionKey || '').trim(),\n    encryptedWif: (settings.encryptedWif || '').trim(),\n    address: (settings.bastyonAddress || '').trim(),\n    autoPublish: settings.autoPublish,\n    postId: post.id\n  }\n}];"
       },
-      "id": "4144579a-a715-4e24-87dc-25d55c735d59",
+      "id": "25329f42-caa1-4a54-b2d4-5f77ec551bd1",
       "name": "Prepare Share",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -185,7 +179,7 @@
         },
         "options": {}
       },
-      "id": "bdcd8d0e-019f-480f-a22d-bd39e89f4597",
+      "id": "605d6dad-a30a-4c48-9ccf-8cddbb2833e5",
       "name": "Auto Publish?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -205,7 +199,7 @@
           "timeout": 120000
         }
       },
-      "id": "3173e0c3-62df-46af-9b14-32d174db3368",
+      "id": "d8d559c5-1bc6-409f-ad18-df218a4bd145",
       "name": "Signer Bridge",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.1,
@@ -218,7 +212,7 @@
       "parameters": {
         "jsCode": "const result = $input.first().json;\nreturn [{ json: {\n  success: result.success === true,\n  txid: result.txid || null,\n  message: result.success ? 'Published to Bastyon' : (result.error || 'Not published'),\n  timestamp: new Date().toISOString()\n} }];"
       },
-      "id": "43bdd8da-2ecd-46b6-9d7a-937464a65208",
+      "id": "90480cad-111f-4c93-ba9c-b59642b6dee9",
       "name": "Format Result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -231,7 +225,7 @@
       "parameters": {
         "jsCode": "return [{ json: {\n  success: true,\n  message: 'Saved locally, autoPublish disabled',\n  txid: null,\n  timestamp: new Date().toISOString()\n} }];"
       },
-      "id": "c4185d14-6acd-4098-b9b4-4d72a2a8ad1a",
+      "id": "69fefd87-f9f1-4737-98dc-2cb486e23342",
       "name": "Skip Publish",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -248,7 +242,7 @@
           "responseCode": 200
         }
       },
-      "id": "97ff57e4-f839-4342-ac6f-c9ac6f9a3345",
+      "id": "ff9c0da6-27ff-4feb-a3e2-83e8383926ff",
       "name": "Respond to Webhook",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
@@ -265,8 +259,7 @@
         "queryParameters": {
           "parameters": [
             {
-              "name": "key",
-              "value": ""
+              "name": "key"
             }
           ]
         },
@@ -291,7 +284,7 @@
         500,
         160
       ],
-      "id": "7e5892c2-0404-49be-8f5a-14c898b5fdf6",
+      "id": "188e0b10-7c14-4362-8dbc-c2482c005d3a",
       "name": "Upload Photo to ImgBB"
     },
     {
@@ -302,7 +295,7 @@
         780,
         280
       ],
-      "id": "9f7cfb8b-87ee-4843-ab1e-92ce71c36fe0",
+      "id": "de69583c-829b-430b-b77b-3997f7ce3431",
       "name": "Merge"
     },
     {
@@ -330,7 +323,7 @@
         },
         "options": {}
       },
-      "id": "88744581-e15c-4f3d-8c1d-feee9c3e6806",
+      "id": "9ebd5bca-e90e-41ef-8ccf-285bc2a3c538",
       "name": "Has Files to Upload?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
@@ -370,7 +363,7 @@
         260,
         280
       ],
-      "id": "bdca6301-cdef-44f8-950e-5eb839812d72",
+      "id": "00a13f4a-8da1-4a99-84f4-94bf58432a9e",
       "name": "Is Photo?"
     }
   ],
@@ -596,11 +589,10 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "",
+  "versionId": "52304106-92b3-4a70-9af6-fc473975c978",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": ""
+    "instanceId": "4c69ddf977ac86eaac810aac09ce322ec111a642e0e901337587241554074340"
   },
-  "id": "",
+  "id": "SvW0gPb3mw15xk48",
   "tags": []
 }
