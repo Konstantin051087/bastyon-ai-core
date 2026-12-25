@@ -1905,25 +1905,20 @@ class TelegramSettingsRenderer {
             try {
               const https = window.require("https");
               const http = window.require("http");
-              const testUrl = this.plugin.settings.n8nWebhookUrl.replace(
-                "telegram-post",
-                "test-connection",
-              );
+              const testUrl = this.plugin.settings.n8nWebhookUrl;
               const testPayload = {
-                body: {
-                  post: {
-                    id: 0,
-                    date: new Date().toISOString(),
-                    text: "Тестовый пост",
-                    formatted: "Тестовый пост",
-                    media: [],
-                  },
-                  settings: {
-                    autoPublish: false,
-                    encryptionKey: this.plugin.settings.encryptionKey || "",
-                    encryptedWif: this.plugin.settings.encryptedWif || "",
-                    bastyonAddress: this.plugin.settings.bastyonAddress || "",
-                  },
+                post: {
+                  id: 0,
+                  date: new Date().toISOString(),
+                  text: "Тестовый пост",
+                  formatted: "Тестовый пост",
+                  media: [],
+                },
+                settings: {
+                  autoPublish: false,
+                  encryptionKey: this.plugin.settings.encryptionKey || "",
+                  encryptedWif: this.plugin.settings.encryptedWif || "",
+                  bastyonAddress: this.plugin.settings.bastyonAddress || "",
                 },
               };
               const postData = JSON.stringify(testPayload);
